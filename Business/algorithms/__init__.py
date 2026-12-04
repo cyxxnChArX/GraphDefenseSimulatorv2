@@ -1,0 +1,1 @@
+"""Application algorithms. Implementation pending."""

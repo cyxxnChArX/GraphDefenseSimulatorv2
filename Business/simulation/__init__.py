@@ -1,0 +1,1 @@
+"""Application simulation. Implementation pending."""

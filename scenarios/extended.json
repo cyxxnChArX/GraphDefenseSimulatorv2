@@ -1,0 +1,320 @@
+{
+    "name": "Extended corridor",
+    "configuration": {
+        "max_towers": 4,
+        "reference_time": 20,
+        "alpha": 0.2,
+        "beta": 0.15
+    },
+    "initial_budget": 1800,
+    "elevated_graph": {
+        "vertices": [
+            {
+                "id": "B",
+                "x": 5,
+                "y": 10,
+                "type": "base"
+            },
+            {
+                "id": "P1",
+                "x": 30,
+                "y": 15,
+                "type": "candidate",
+                "surveillance_radius": 25,
+                "height": 5
+            },
+            {
+                "id": "P2",
+                "x": 70,
+                "y": 15,
+                "type": "candidate",
+                "surveillance_radius": 26,
+                "height": 5
+            },
+            {
+                "id": "P3",
+                "x": 100,
+                "y": 15,
+                "type": "candidate",
+                "surveillance_radius": 25,
+                "height": 4
+            },
+            {
+                "id": "X",
+                "x": 65,
+                "y": 65,
+                "type": "candidate",
+                "surveillance_radius": 80,
+                "height": 8
+            },
+            {
+                "id": "P4",
+                "x": 70,
+                "y": 62,
+                "type": "candidate",
+                "surveillance_radius": 30,
+                "height": 7
+            },
+            {
+                "id": "H",
+                "x": 15,
+                "y": 65,
+                "type": "heliport"
+            },
+            {
+                "id": "P5",
+                "x": 103,
+                "y": 60,
+                "type": "candidate",
+                "surveillance_radius": 22,
+                "height": 3
+            }
+        ],
+        "edges": [
+            {
+                "id": "R1",
+                "vertex_a": "B",
+                "vertex_b": "P1",
+                "walking_time": 10,
+                "motorcycle_time": 4,
+                "type": "road"
+            },
+            {
+                "id": "B1",
+                "vertex_a": "P1",
+                "vertex_b": "P2",
+                "walking_time": 16,
+                "motorcycle_time": 5,
+                "type": "bridge",
+                "max_resistance": 2,
+                "reconstruction_time": 12,
+                "required_workers": 1
+            },
+            {
+                "id": "R2",
+                "vertex_a": "P2",
+                "vertex_b": "P3",
+                "walking_time": 12,
+                "motorcycle_time": 4,
+                "type": "road"
+            },
+            {
+                "id": "R3",
+                "vertex_a": "B",
+                "vertex_b": "P3",
+                "walking_time": 60,
+                "motorcycle_time": 20,
+                "type": "road"
+            },
+            {
+                "id": "R4",
+                "vertex_a": "P1",
+                "vertex_b": "P3",
+                "walking_time": 35,
+                "motorcycle_time": 11,
+                "type": "road"
+            },
+            {
+                "id": "R5",
+                "vertex_a": "B",
+                "vertex_b": "H",
+                "walking_time": 20,
+                "motorcycle_time": 7,
+                "type": "road"
+            },
+            {
+                "id": "B2",
+                "vertex_a": "H",
+                "vertex_b": "P4",
+                "walking_time": 25,
+                "motorcycle_time": 8,
+                "type": "bridge",
+                "max_resistance": 1,
+                "reconstruction_time": 18,
+                "required_workers": 2
+            },
+            {
+                "id": "R6",
+                "vertex_a": "P4",
+                "vertex_b": "P2",
+                "walking_time": 15,
+                "motorcycle_time": 5,
+                "type": "road"
+            },
+            {
+                "id": "R7",
+                "vertex_a": "P4",
+                "vertex_b": "P5",
+                "walking_time": 12,
+                "motorcycle_time": 4,
+                "type": "road"
+            },
+            {
+                "id": "R8",
+                "vertex_a": "P5",
+                "vertex_b": "P3",
+                "walking_time": 16,
+                "motorcycle_time": 6,
+                "type": "road"
+            }
+        ]
+    },
+    "maze_graph": {
+        "vertices": [
+            {
+                "id": "E",
+                "x": 5,
+                "y": 30,
+                "type": "entry"
+            },
+            {
+                "id": "A",
+                "x": 35,
+                "y": 30,
+                "type": "intersection"
+            },
+            {
+                "id": "C",
+                "x": 70,
+                "y": 30,
+                "type": "intersection"
+            },
+            {
+                "id": "S",
+                "x": 105,
+                "y": 30,
+                "type": "exit"
+            },
+            {
+                "id": "D",
+                "x": 35,
+                "y": 60,
+                "type": "intersection"
+            },
+            {
+                "id": "F",
+                "x": 70,
+                "y": 60,
+                "type": "intersection"
+            },
+            {
+                "id": "G",
+                "x": 105,
+                "y": 60,
+                "type": "intersection"
+            },
+            {
+                "id": "J",
+                "x": 35,
+                "y": 90,
+                "type": "intersection"
+            },
+            {
+                "id": "K",
+                "x": 70,
+                "y": 90,
+                "type": "intersection"
+            }
+        ],
+        "edges": [
+            {
+                "id": "C1",
+                "vertex_a": "E",
+                "vertex_b": "A",
+                "length": 30.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C2",
+                "vertex_a": "A",
+                "vertex_b": "C",
+                "length": 35.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C3",
+                "vertex_a": "C",
+                "vertex_b": "S",
+                "length": 35.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C4",
+                "vertex_a": "A",
+                "vertex_b": "D",
+                "length": 30.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C5",
+                "vertex_a": "D",
+                "vertex_b": "F",
+                "length": 35.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C6",
+                "vertex_a": "F",
+                "vertex_b": "C",
+                "length": 30.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C7",
+                "vertex_a": "F",
+                "vertex_b": "G",
+                "length": 35.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C8",
+                "vertex_a": "G",
+                "vertex_b": "S",
+                "length": 30.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C9",
+                "vertex_a": "D",
+                "vertex_b": "J",
+                "length": 30.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C10",
+                "vertex_a": "J",
+                "vertex_b": "K",
+                "length": 35.0,
+                "speed": 0.65
+            },
+            {
+                "id": "C11",
+                "vertex_a": "K",
+                "vertex_b": "F",
+                "length": 30.0,
+                "speed": 0.65
+            }
+        ]
+    },
+    "convoy": {
+        "tank": 3,
+        "truck": 3,
+        "robot": 6
+    },
+    "helicopters": [
+        {
+            "id": "H1",
+            "speed": 10,
+            "cost": 120,
+            "max_uses": 3,
+            "position": "B"
+        },
+        {
+            "id": "H2",
+            "speed": 12,
+            "cost": 150,
+            "max_uses": 2,
+            "position": "H"
+        }
+    ]
+}
