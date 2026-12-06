@@ -8,6 +8,13 @@ from Business.services.scenario_service import ScenarioService
 from Business.services.tower_planning_service import TowerPlanningService
 from Persistencia.json_scenario_repository import JsonScenarioRepository
 from Vista.map_view import MapView
+from Business.services.bridge_service import BridgeService
+from Business.services.combat_service import CombatService
+from Business.services.convoy_service import ConvoyService
+from Business.services.ground_transport_service import GroundTransportService
+from Business.services.soldier_service import SoldierService
+from Business.simulation.simulation_engine import SimulationEngine
+from Modelos.enums.game_state import GameState
 class GameWindow:
     def __init__(self):
         # Start the display system before creating the window.
@@ -28,9 +35,18 @@ class GameWindow:
         self.scenario_files = picker.list_files()
                 # No scenario is selected when the window opens.
         self.selected_path = None
-         # Reuse the existing services to load and prepare the selected scenario.
+          # Share Dijkstra between planning and movement services.
+        dijkstra = Dijkstra()
         planner = TowerPlanningService(Prim(), DepthFirstSearch())
-        self.scenario_service = ScenarioService(JsonScenarioRepository(), Dijkstra(), planner)
+        self.scenario_service = ScenarioService(JsonScenarioRepository(), dijkstra, planner)
+
+        # Connect the simulation engine to the existing game services.
+        combat = CombatService()
+        bridges = BridgeService()
+        convoy = ConvoyService(dijkstra, combat)
+        ground = GroundTransportService(dijkstra, combat, bridges)
+
+        self.engine = SimulationEngine(SoldierService(), combat, convoy, ground, bridges)
 
         # Keep the loaded scenario so the map can draw it later.
         self.scenario = None
@@ -43,6 +59,14 @@ class GameWindow:
         running = True
 
         while running:
+            # Convert the elapsed time from milliseconds to seconds.
+            delta_seconds = frame_clock.tick(60) / 1000
+
+            if self.scenario is not None and self.scenario.state is GameState.RUNNING:
+                self.engine.advance(self.scenario, delta_seconds)
+
+                if self.scenario.state is GameState.FINISHED:
+                    self.status_message = f"Result: {self.scenario.result.value}"
             # Check whether the user clicked the close button.
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -58,6 +82,10 @@ class GameWindow:
                             break
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
                     self.load_selected_scenario()
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+                    if self.scenario is not None and self.scenario.state is GameState.PLANNED:
+                        self.engine.start(self.scenario)
+                        self.status_message = "Simulation running."
 
             if running:
                 # Draw the background and show it on the screen.
