@@ -15,6 +15,7 @@ from Business.services.ground_transport_service import GroundTransportService
 from Business.services.soldier_service import SoldierService
 from Business.simulation.simulation_engine import SimulationEngine
 from Modelos.enums.game_state import GameState
+from Modelos.enums.soldier_type import SoldierType
 class GameWindow:
     def __init__(self):
         # Start the display system before creating the window.
@@ -86,6 +87,15 @@ class GameWindow:
                     if self.scenario is not None and self.scenario.state is GameState.PLANNED:
                         self.engine.start(self.scenario)
                         self.status_message = "Simulation running."
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_i:
+                    if self.scenario is not None and self.scenario.state is GameState.RUNNING:
+                        try:
+                            # Ask the engine to buy an infantry soldier at the base.
+                            soldier = self.engine.buy_soldier(self.scenario, SoldierType.INFANTRY)
+                            balance = self.scenario.budget.get_available_balance()
+                            self.status_message = f"Recruited {soldier.id} | Budget: {balance}"
+                        except ValueError as error:
+                            self.status_message = str(error)
 
             if running:
                 # Draw the background and show it on the screen.

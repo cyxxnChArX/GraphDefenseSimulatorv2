@@ -91,7 +91,9 @@ class MapView:
                 # Mark the base with a white triangle.
                 points = [(x, y - 8), (x - 8, y + 6), (x + 8, y + 6)]
                 pygame.draw.polygon(screen, (235, 240, 245), points)
-                label = f"Base {vertex.id}"
+                 # Count the soldiers currently at the base.
+                soldiers_at_base = scenario.get_soldiers_at(vertex.id)
+                label = f"Base {vertex.id} | Soldiers: {len(soldiers_at_base)}"
 
             elif scenario.get_tower(vertex.id) is not None:
                 # Mark a selected tower with a larger orange square.
