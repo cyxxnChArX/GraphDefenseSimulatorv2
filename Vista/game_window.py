@@ -16,6 +16,7 @@ from Business.services.soldier_service import SoldierService
 from Business.simulation.simulation_engine import SimulationEngine
 from Modelos.enums.game_state import GameState
 from Modelos.enums.soldier_type import SoldierType
+from Modelos.enums.ground_medium import GroundMedium
 class GameWindow:
     def __init__(self):
         # Start the display system before creating the window.
@@ -81,6 +82,13 @@ class GameWindow:
                         if row.collidepoint(event.pos):
                             self.selected_path = path
                             break
+                    # A map click during the game can order a transfer.
+                    if self.scenario is not None and self.scenario.state is GameState.RUNNING:
+                        tower = self.map_view.get_tower_at(self.scenario, event.pos)
+                        if tower is not None:
+                            self.send_soldier_to_tower(tower)
+
+                            
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
                     self.load_selected_scenario()
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
@@ -139,5 +147,23 @@ class GameWindow:
         except (OSError, ValueError) as error:
             # Keep the window open and show why loading failed.
             self.status_message = f"Could not load the scenario: {error}"
+
+
+    def send_soldier_to_tower(self, tower):
+        base = self.scenario.base
+
+        # Choose the first available soldier at the base.
+        for soldier in self.scenario.get_soldiers_at(base.id):
+            if soldier.is_available():
+                try:
+                    self.engine.request_ground_transfer(
+                        self.scenario, [soldier.id], base.id, tower.id, GroundMedium.WALK
+                    )
+                    self.status_message = f"{soldier.id} is walking to {tower.id}."
+                except ValueError as error:
+                    self.status_message = str(error)
+                return
+
+        self.status_message = "No available soldiers at the base."
 
         

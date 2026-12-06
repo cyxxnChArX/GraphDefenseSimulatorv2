@@ -98,7 +98,8 @@ class MapView:
             elif scenario.get_tower(vertex.id) is not None:
                 # Mark a selected tower with a larger orange square.
                 pygame.draw.rect(screen, (245, 155, 65), (x - 7, y - 7, 14, 14))
-                label = f"Tower {vertex.id}"
+                tower = scenario.get_tower(vertex.id)
+                label = f"Tower {tower.id} | {tower.occupant_count()} in, {tower.reservation_count()} reserved"
 
             else:
                 # Keep the small yellow square for other elevated positions.
@@ -106,6 +107,8 @@ class MapView:
 
             text = self.label_font.render(label, True, (230, 240, 245))
             screen.blit(text, (x + 10, y - 22))
+        self.draw_transfers(screen, scenario)
+        self.draw_convoy(screen, scenario)
         self.draw_convoy(screen, scenario)
     def draw_convoy(self, screen, scenario):
         convoy = scenario.convoy
@@ -123,3 +126,31 @@ class MapView:
 
         label = self.label_font.render(f"Enemies: {alive}", True, (255, 190, 175))
         screen.blit(label, (x + 14, y + 6))
+
+    def draw_transfers(self, screen, scenario):
+        # Read the position of each active transfer at the current logical time.
+        current_time = scenario.clock.current_time
+
+        for transfer in scenario.get_active_transfers():
+            world_x, world_y = transfer.get_position(current_time)
+            x, y = self.point_to_screen(world_x, world_y)
+
+            # Draw one marker per transfer and show how many soldiers it carries.
+            pygame.draw.circle(screen, (180, 145, 255), (x, y), 6)
+            count = transfer.get_soldier_count()
+            label = self.label_font.render(
+                f"{transfer.id} x{count}", True, (215, 195, 255)
+            )
+            screen.blit(label, (x + 8, y + 6))
+    
+    
+    def get_tower_at(self, scenario, mouse_position):
+        # Find the tower whose map marker contains the click.
+        for tower in scenario.towers.values():
+            x, y = self.to_screen(tower.position)
+            click_area = pygame.Rect(x - 10, y - 10, 20, 20)
+
+            if click_area.collidepoint(mouse_position):
+                return tower
+
+        return None
