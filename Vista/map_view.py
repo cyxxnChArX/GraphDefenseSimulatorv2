@@ -53,9 +53,10 @@ class MapView:
                 # Draw all connections in both graphs.
         self.draw_edges(screen, scenario.maze_graph.get_edges(), (55, 120, 145))
 
-        # Draw the initial convoy route over the maze corridors.
-        initial_route = scenario.initial_convoy_route
-        self.draw_edges(screen, initial_route.edges, (255, 165, 90), width=4)
+        # Show the route currently assigned to the convoy.
+        convoy = scenario.convoy
+        if convoy.route is not None and not convoy.is_eliminated():
+            self.draw_edges(screen, convoy.route.edges, (255, 165, 90), width=4)
 
         self.draw_edges(screen, scenario.elevated_graph.get_edges(), (155, 125, 65))
         
