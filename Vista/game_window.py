@@ -134,6 +134,7 @@ class GameWindow:
                 if self.scenario is not None:
                     self.map_view.draw(self.screen, self.scenario)
                 self.draw_recruit_buttons()
+                self.draw_indicators()
                 pygame.display.flip()
                 
         pygame.quit()
@@ -198,5 +199,17 @@ class GameWindow:
             pygame.draw.rect(self.screen, (38, 86, 96), rect, border_radius=6)
             text = self.font.render(label, True, (230, 240, 245))
             self.screen.blit(text, text.get_rect(center=rect.center))
+
+    def draw_indicators(self):
+        if self.scenario is None:
+            return
+
+        # Read the current values directly from the scenario.
+        seconds = self.scenario.clock.current_time
+        balance = self.scenario.budget.get_available_balance()
+
+        label = f"Time: {seconds:.1f} s   |   Available budget: {balance}"
+        text = self.font.render(label, True, (230, 240, 245))
+        self.screen.blit(text, (440, 105))
 
         
