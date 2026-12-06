@@ -28,6 +28,13 @@ class GameWindow:
         self.scenario_files = picker.list_files()
                 # No scenario is selected when the window opens.
         self.selected_path = None
+         # Reuse the existing services to load and prepare the selected scenario.
+        planner = TowerPlanningService(Prim(), DepthFirstSearch())
+        self.scenario_service = ScenarioService(JsonScenarioRepository(), Dijkstra(), planner)
+
+        # Keep the loaded scenario so the map can draw it later.
+        self.scenario = None
+        self.status_message = "Select a scenario and press Enter."
 
     def run(self):
         # Limit how often the window is redrawn.
@@ -48,6 +55,8 @@ class GameWindow:
                         if row.collidepoint(event.pos):
                             self.selected_path = path
                             break
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+                    self.load_selected_scenario()
 
             if running:
                 # Draw the background and show it on the screen.
@@ -62,13 +71,30 @@ class GameWindow:
 
                     text = self.font.render(path.name, True, (230, 240, 245))
                     self.screen.blit(text, (row.x + 10, row.y + 8))
+                # Display instructions or the result of the last load.
+                message = self.font.render(self.status_message, True, (230, 240, 245))
+                self.screen.blit(message, (40, 170))
                 pygame.display.flip()
                 frame_clock.tick(60)
+        pygame.quit()
     def get_row_rect(self, index):
         # Use the same rectangle for drawing and detecting clicks.
         x = 30
         y = 32 + index * 45
         return pygame.Rect(x, y, 360, 40)
 
-        # Release the window after the loop ends.
-        pygame.quit()
+    def load_selected_scenario(self):
+        if self.selected_path is None:
+            self.status_message = "Select a scenario first."
+            return
+
+        try:
+            # Load the JSON and build its defense plan.
+            self.scenario = self.scenario_service.load(str(self.selected_path))
+            tower_count = len(self.scenario.towers)
+            self.status_message = f"Loaded: {self.scenario.name} | Towers: {tower_count}"
+        except (OSError, ValueError) as error:
+            # Keep the window open and show why loading failed.
+            self.status_message = f"Could not load the scenario: {error}"
+
+        
