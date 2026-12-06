@@ -1,4 +1,6 @@
 import pygame
+from Modelos.enums.ground_medium import GroundMedium
+from Modelos.graph.bridge import Bridge
 
 
 class MapView:
@@ -7,6 +9,8 @@ class MapView:
         self.area = pygame.Rect(area)
                 # Use a small font for map labels.
         self.label_font = pygame.font.Font(None, 22)
+        # Show tower coverage when the player enables it.
+        self.show_coverage = False
 
     def fit(self, scenario):
         # Use both graphs to calculate one shared scale.
@@ -52,8 +56,17 @@ class MapView:
         # Draw connections first so the vertices remain visible on top.
                 # Draw all connections in both graphs.
         self.draw_edges(screen, scenario.maze_graph.get_edges(), (55, 120, 145))
+                # Highlight the corridors watched by the selected towers.
+        if self.show_coverage:
+            covered_ids = scenario.defense_plan.get_covered_corridors()
 
-        # Show the route currently assigned to the convoy.
+            for corridor_id in covered_ids:
+                corridor = scenario.maze_graph.get_edge(corridor_id)
+                start = self.to_screen(corridor.vertex_a)
+                end = self.to_screen(corridor.vertex_b)
+                pygame.draw.line(screen, (95, 175, 195), start, end, 8)
+
+        # Draw the active convoy route over the coverage.
         convoy = scenario.convoy
         if convoy.route is not None and not convoy.is_eliminated():
             self.draw_edges(screen, convoy.route.edges, (255, 165, 90), width=4)
@@ -108,9 +121,10 @@ class MapView:
 
             text = self.label_font.render(label, True, (230, 240, 245))
             screen.blit(text, (x + 10, y - 22))
+        self.draw_bridges(screen, scenario)
         self.draw_transfers(screen, scenario)
         self.draw_convoy(screen, scenario)
-        self.draw_convoy(screen, scenario)
+
     def draw_convoy(self, screen, scenario):
         convoy = scenario.convoy
         alive = convoy.alive_count()
@@ -129,20 +143,30 @@ class MapView:
         screen.blit(label, (x + 14, y + 6))
 
     def draw_transfers(self, screen, scenario):
-        # Read the position of each active transfer at the current logical time.
         current_time = scenario.clock.current_time
+        mouse_position = pygame.mouse.get_pos()
+        hovered_labels = []
 
         for transfer in scenario.get_active_transfers():
             world_x, world_y = transfer.get_position(current_time)
             x, y = self.point_to_screen(world_x, world_y)
 
-            # Draw one marker per transfer and show how many soldiers it carries.
-            pygame.draw.circle(screen, (180, 145, 255), (x, y), 6)
-            count = transfer.get_soldier_count()
-            label = self.label_font.render(
-                f"{transfer.id} x{count}", True, (215, 195, 255)
-            )
-            screen.blit(label, (x + 8, y + 6))
+            # Draw each marker at its actual position on the route.
+            if transfer.medium is GroundMedium.MOTORCYCLE:
+                pygame.draw.rect(screen, (255, 195, 90), (x - 8, y - 4, 16, 8))
+            else:
+                pygame.draw.circle(screen, (180, 145, 255), (x, y), 6)
+
+            # Collect every transfer under the pointer, including overlapping ones.
+            hit_area = pygame.Rect(x - 12, y - 12, 24, 24)
+            if hit_area.collidepoint(mouse_position):
+                count = transfer.get_soldier_count()
+                hovered_labels.append(f"{transfer.id} | {transfer.medium.value} x{count}")
+
+        # Display one row per transfer in the corner of the map.
+        for index, label in enumerate(hovered_labels):
+            text = self.label_font.render(label, True, (240, 240, 245), (23, 40, 49))
+            screen.blit(text, (self.area.left + 10, self.area.top + 10 + index * 22))
     
     
     def get_tower_at(self, scenario, mouse_position):
@@ -155,3 +179,23 @@ class MapView:
                 return tower
 
         return None
+    def draw_bridges(self, screen, scenario):
+        for edge in scenario.elevated_graph.get_edges():
+            # Only bridges have resistance and can collapse.
+            if not isinstance(edge, Bridge):
+                continue
+
+            world_x, world_y = edge.get_midpoint()
+            x, y = self.point_to_screen(world_x, world_y)
+
+            label = f"{edge.id}: {edge.current_resistance}/{edge.max_resistance}"
+            color = (235, 205, 120)
+
+            if edge.is_destroyed():
+                color = (240, 105, 105)
+                label += " - closed"
+
+            # Place the bridge label below the edge and the tower labels above it.
+            pygame.draw.circle(screen, color, (x, y), 5)
+            text = self.label_font.render(label, True, color)
+            screen.blit(text, (x + 8, y + 8))

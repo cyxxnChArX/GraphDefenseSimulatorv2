@@ -101,18 +101,29 @@ class GameWindow:
                         # Keep the existing tower control.
                         tower = self.map_view.get_tower_at(self.scenario, event.pos)
                         if tower is not None:
-                            self.send_soldier_to_tower(tower)
+                            medium = GroundMedium.WALK
+                            if pygame.key.get_mods() & pygame.KMOD_SHIFT:
+                                medium = GroundMedium.MOTORCYCLE
+
+                            self.send_soldier_to_tower(tower, medium)
                         
 
                             
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
                     self.load_selected_scenario()
+                
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
                     if self.scenario is not None and self.scenario.state is GameState.PLANNED:
                         self.engine.start(self.scenario)
                         self.status_message = "Simulation running."
+                
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_i:
                     self.recruit_soldier(SoldierType.INFANTRY)
+                
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_c:
+                    if self.scenario is not None:
+                        # Toggle coverage each time the player presses C.
+                        self.map_view.show_coverage = not self.map_view.show_coverage
 
             if running:
                 # Draw the background and show it on the screen.
@@ -160,22 +171,39 @@ class GameWindow:
             self.status_message = f"Could not load the scenario: {error}"
 
 
-    def send_soldier_to_tower(self, tower):
+    def send_soldier_to_tower(self, tower, medium=GroundMedium.WALK):
         base = self.scenario.base
+        free_spaces = tower.get_available_capacity()
 
-        # Choose the first available soldier at the base.
+        if free_spaces == 0:
+            self.status_message = "Destination tower has no free spaces."
+            return
+
+        # A motorcycle can carry two soldiers if the tower has room.
+        passenger_limit = 1
+        if medium is GroundMedium.MOTORCYCLE and free_spaces >= 2:
+            passenger_limit = 2
+
+        passenger_ids = []
         for soldier in self.scenario.get_soldiers_at(base.id):
             if soldier.is_available():
-                try:
-                    self.engine.request_ground_transfer(
-                        self.scenario, [soldier.id], base.id, tower.id, GroundMedium.WALK
-                    )
-                    self.status_message = f"{soldier.id} is walking to {tower.id}."
-                except ValueError as error:
-                    self.status_message = str(error)
-                return
+                passenger_ids.append(soldier.id)
 
-        self.status_message = "No available soldiers at the base."
+            if len(passenger_ids) == passenger_limit:
+                break
+
+        if not passenger_ids:
+            self.status_message = "No available soldiers at the base."
+            return
+
+        try:
+            # Send all passengers in one transfer so they share the same vehicle.
+            transfer = self.engine.request_ground_transfer(
+                self.scenario, passenger_ids, base.id, tower.id, medium
+            )
+            self.status_message = f"{transfer.id}: {medium.value} to {tower.id}"
+        except ValueError as error:
+            self.status_message = str(error)
     def recruit_soldier(self, soldier_type):
         if self.scenario is None or self.scenario.state is not GameState.RUNNING:
             return
