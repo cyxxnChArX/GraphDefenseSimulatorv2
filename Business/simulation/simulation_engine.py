@@ -1,3 +1,4 @@
+from Business.services.air_transport_service import AirTransportService
 from Business.services.soldier_service import SoldierService
 from Business.services.combat_service import CombatService
 from Business.services.convoy_service import ConvoyService
@@ -12,12 +13,15 @@ from Modelos.scenario.scenario import Scenario
 
 class SimulationEngine:
     def __init__(self, soldiers: SoldierService, combat: CombatService, convoy: ConvoyService,
-                 ground: GroundTransportService, bridges: BridgeService):
+                 ground: GroundTransportService, bridges: BridgeService,
+                 air: AirTransportService | None = None):
         self.soldiers = soldiers
         self.combat = combat
         self.convoy = convoy
         self.ground = ground
         self.bridges = bridges
+        # Preserve compatibility with existing callers, including GameWindow.
+        self.air = air if air is not None else AirTransportService(combat)
 
     def start(self, scenario: Scenario) -> None:
         if scenario.state is not GameState.PLANNED:
@@ -36,6 +40,9 @@ class SimulationEngine:
 
     def request_ground_transfer(self, scenario, soldier_ids, origin_id, destination_id, medium):
         return self.ground.request(scenario, soldier_ids, origin_id, destination_id, medium)
+
+    def request_air_transfer(self, scenario, helicopter_id, soldier_ids, origin_id, destination_id):
+        return self.air.request(scenario, helicopter_id, soldier_ids, origin_id, destination_id)
 
     def advance(self, scenario: Scenario, delta_time: float) -> None:
         delta_time = finite_number(delta_time, 'delta time', 0)
@@ -65,6 +72,9 @@ class SimulationEngine:
                 self.convoy.start_next_segment(scenario)
         elif kind is EventType.GROUND_SEGMENT_END:
             self.ground.finish_segment(scenario, event.reference_id)
+        elif kind is EventType.FLIGHT_SEGMENT_END:
+            self.air.finish_segment(scenario, event.reference_id)
+            self.bridges.try_start_pending(scenario)
         elif kind is EventType.RECONSTRUCTION_END:
             if self.bridges.finish(scenario, event.reference_id):
                 self.ground.retry_stopped(scenario)
