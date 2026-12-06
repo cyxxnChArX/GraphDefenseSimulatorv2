@@ -7,7 +7,7 @@ from Business.algorithms.prim import Prim
 from Business.services.scenario_service import ScenarioService
 from Business.services.tower_planning_service import TowerPlanningService
 from Persistencia.json_scenario_repository import JsonScenarioRepository
-
+from Vista.map_view import MapView
 class GameWindow:
     def __init__(self):
         # Start the display system before creating the window.
@@ -34,6 +34,7 @@ class GameWindow:
 
         # Keep the loaded scenario so the map can draw it later.
         self.scenario = None
+        self.map_view = MapView((40, 220, 1040, 420))
         self.status_message = "Select a scenario and press Enter."
 
     def run(self):
@@ -74,6 +75,9 @@ class GameWindow:
                 # Display instructions or the result of the last load.
                 message = self.font.render(self.status_message, True, (230, 240, 245))
                 self.screen.blit(message, (40, 170))
+                 # Draw the map only after a scenario has been loaded.
+                if self.scenario is not None:
+                    self.map_view.draw(self.screen, self.scenario)
                 pygame.display.flip()
                 frame_clock.tick(60)
         pygame.quit()
@@ -91,6 +95,7 @@ class GameWindow:
         try:
             # Load the JSON and build its defense plan.
             self.scenario = self.scenario_service.load(str(self.selected_path))
+            self.map_view.fit(self.scenario)
             tower_count = len(self.scenario.towers)
             self.status_message = f"Loaded: {self.scenario.name} | Towers: {tower_count}"
         except (OSError, ValueError) as error:

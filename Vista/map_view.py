@@ -1,0 +1,123 @@
+import pygame
+
+
+class MapView:
+    def __init__(self, area):
+        # Reserve part of the window for the map.
+        self.area = pygame.Rect(area)
+                # Use a small font for map labels.
+        self.label_font = pygame.font.Font(None, 22)
+
+    def fit(self, scenario):
+        # Use both graphs to calculate one shared scale.
+        vertices = scenario.elevated_graph.get_vertices() + scenario.maze_graph.get_vertices()
+
+        x_values = [vertex.x for vertex in vertices]
+        y_values = [vertex.y for vertex in vertices]
+
+        min_x = min(x_values)
+        max_x = max(x_values)
+        min_y = min(y_values)
+        max_y = max(y_values)
+
+        self.center_x = (min_x + max_x) / 2
+        self.center_y = (min_y + max_y) / 2
+
+        # Keep a margin and avoid division by zero if vertices share an axis.
+        scale_x = (self.area.width - 40) / max(max_x - min_x, 1)
+        scale_y = (self.area.height - 40) / max(max_y - min_y, 1)
+        self.scale = min(scale_x, scale_y)
+
+    def point_to_screen(self, x, y):
+        # Convert world coordinates to screen pixels.
+        screen_x = self.area.centerx + (x - self.center_x) * self.scale
+        screen_y = self.area.centery - (y - self.center_y) * self.scale
+        return round(screen_x), round(screen_y)
+
+    def to_screen(self, vertex):
+        # Use the same conversion for graph vertices.
+        return self.point_to_screen(vertex.x, vertex.y)
+    
+    def draw_edges(self, screen, edges, color, width=2):
+        # Draw each edge using the coordinates of its two endpoints.
+        for edge in edges:
+            vertex_a, vertex_b = edge.get_endpoints()
+            start = self.to_screen(vertex_a)
+            end = self.to_screen(vertex_b)
+
+            pygame.draw.line(screen, color, start, end, width)
+
+    def draw(self, screen, scenario):
+        pygame.draw.rect(screen, (23, 40, 49), self.area)
+        # Draw connections first so the vertices remain visible on top.
+                # Draw all connections in both graphs.
+        self.draw_edges(screen, scenario.maze_graph.get_edges(), (55, 120, 145))
+
+        # Draw the initial convoy route over the maze corridors.
+        initial_route = scenario.initial_convoy_route
+        self.draw_edges(screen, initial_route.edges, (255, 165, 90), width=4)
+
+        self.draw_edges(screen, scenario.elevated_graph.get_edges(), (155, 125, 65))
+        
+
+        # Highlight the minimum spanning tree from the existing defense plan.
+        mst_edges = scenario.defense_plan.mst_edges
+        self.draw_edges(screen, mst_edges, (95, 225, 145), width=4)
+
+        # Draw maze vertices as blue circles.
+        # Draw maze vertices and identify the convoy's entry and exit.
+        for vertex in scenario.maze_graph.get_vertices():
+            x, y = self.to_screen(vertex)
+
+            if vertex.is_entry():
+                label = f"Entry {vertex.id}"
+                color = (120, 205, 255)
+            elif vertex.is_exit():
+                label = f"Exit {vertex.id}"
+                color = (255, 145, 145)
+            else:
+                label = vertex.id
+                color = (100, 190, 220)
+
+            pygame.draw.circle(screen, color, (x, y), 7)
+            text = self.label_font.render(label, True, (230, 240, 245))
+            screen.blit(text, (x + 10, y - 22))
+        # Draw elevated positions after the edges so their symbols stay visible.
+        for vertex in scenario.elevated_graph.get_vertices():
+            x, y = self.to_screen(vertex)
+            label = vertex.id
+
+            if vertex.is_base():
+                # Mark the base with a white triangle.
+                points = [(x, y - 8), (x - 8, y + 6), (x + 8, y + 6)]
+                pygame.draw.polygon(screen, (235, 240, 245), points)
+                label = f"Base {vertex.id}"
+
+            elif scenario.get_tower(vertex.id) is not None:
+                # Mark a selected tower with a larger orange square.
+                pygame.draw.rect(screen, (245, 155, 65), (x - 7, y - 7, 14, 14))
+                label = f"Tower {vertex.id}"
+
+            else:
+                # Keep the small yellow square for other elevated positions.
+                pygame.draw.rect(screen, (235, 195, 100), (x - 4, y - 4, 9, 9))
+
+            text = self.label_font.render(label, True, (230, 240, 245))
+            screen.blit(text, (x + 10, y - 22))
+        self.draw_convoy(screen, scenario)
+    def draw_convoy(self, screen, scenario):
+        convoy = scenario.convoy
+        alive = convoy.alive_count()
+
+        if alive == 0:
+            return
+
+        # Ask the model where the convoy is at the current simulation time.
+        world_x, world_y = convoy.get_position(scenario.clock.current_time)
+        x, y = self.point_to_screen(world_x, world_y)
+
+        # Draw a ring so the maze vertex remains visible inside it.
+        pygame.draw.circle(screen, (255, 115, 90), (x, y), 11, width=3)
+
+        label = self.label_font.render(f"Enemies: {alive}", True, (255, 190, 175))
+        screen.blit(label, (x + 14, y + 6))
