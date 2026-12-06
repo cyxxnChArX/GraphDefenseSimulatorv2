@@ -17,6 +17,7 @@ from Business.simulation.simulation_engine import SimulationEngine
 from Modelos.enums.game_state import GameState
 from Modelos.enums.soldier_type import SoldierType
 from Modelos.enums.ground_medium import GroundMedium
+from Modelos.units.soldier import SOLDIER_STATS
 class GameWindow:
     def __init__(self):
         # Start the display system before creating the window.
@@ -54,6 +55,12 @@ class GameWindow:
         self.scenario = None
         self.map_view = MapView((40, 220, 1040, 420))
         self.status_message = "Select a scenario and press Enter."
+        # Place the recruitment buttons to the right of the scenario list.
+        self.recruit_buttons = {
+            SoldierType.INFANTRY: pygame.Rect(440, 40, 180, 42),
+            SoldierType.SNIPER: pygame.Rect(630, 40, 180, 42),
+            SoldierType.ARTILLERY: pygame.Rect(820, 40, 200, 42),
+        }
 
     def run(self):
         # Limit how often the window is redrawn.
@@ -65,6 +72,7 @@ class GameWindow:
             delta_seconds = frame_clock.tick(60) / 1000
 
             if self.scenario is not None and self.scenario.state is GameState.RUNNING:
+                
                 self.engine.advance(self.scenario, delta_seconds)
 
                 if self.scenario.state is GameState.FINISHED:
@@ -84,9 +92,17 @@ class GameWindow:
                             break
                     # A map click during the game can order a transfer.
                     if self.scenario is not None and self.scenario.state is GameState.RUNNING:
+                        # Check whether the player clicked a recruitment button.
+                        for soldier_type, rect in self.recruit_buttons.items():
+                            if rect.collidepoint(event.pos):
+                                self.recruit_soldier(soldier_type)
+                                break
+
+                        # Keep the existing tower control.
                         tower = self.map_view.get_tower_at(self.scenario, event.pos)
                         if tower is not None:
                             self.send_soldier_to_tower(tower)
+                        
 
                             
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
@@ -96,14 +112,7 @@ class GameWindow:
                         self.engine.start(self.scenario)
                         self.status_message = "Simulation running."
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_i:
-                    if self.scenario is not None and self.scenario.state is GameState.RUNNING:
-                        try:
-                            # Ask the engine to buy an infantry soldier at the base.
-                            soldier = self.engine.buy_soldier(self.scenario, SoldierType.INFANTRY)
-                            balance = self.scenario.budget.get_available_balance()
-                            self.status_message = f"Recruited {soldier.id} | Budget: {balance}"
-                        except ValueError as error:
-                            self.status_message = str(error)
+                    self.recruit_soldier(SoldierType.INFANTRY)
 
             if running:
                 # Draw the background and show it on the screen.
@@ -124,8 +133,9 @@ class GameWindow:
                  # Draw the map only after a scenario has been loaded.
                 if self.scenario is not None:
                     self.map_view.draw(self.screen, self.scenario)
+                self.draw_recruit_buttons()
                 pygame.display.flip()
-                frame_clock.tick(60)
+                
         pygame.quit()
     def get_row_rect(self, index):
         # Use the same rectangle for drawing and detecting clicks.
@@ -165,5 +175,28 @@ class GameWindow:
                 return
 
         self.status_message = "No available soldiers at the base."
+    def recruit_soldier(self, soldier_type):
+        if self.scenario is None or self.scenario.state is not GameState.RUNNING:
+            return
+
+        try:
+            # The engine checks the budget and places the soldier at the base.
+            soldier = self.engine.buy_soldier(self.scenario, soldier_type)
+            balance = self.scenario.budget.get_available_balance()
+            self.status_message = f"Recruited {soldier.id} | Budget: {balance}"
+        except ValueError as error:
+            self.status_message = str(error)
+    def draw_recruit_buttons(self):
+        if self.scenario is None or self.scenario.state is not GameState.RUNNING:
+            return
+
+        for soldier_type, rect in self.recruit_buttons.items():
+            # The first value in the soldier stats is its purchase cost.
+            cost = SOLDIER_STATS[soldier_type][0]
+            label = f"{soldier_type.value.title()} {cost}"
+
+            pygame.draw.rect(self.screen, (38, 86, 96), rect, border_radius=6)
+            text = self.font.render(label, True, (230, 240, 245))
+            self.screen.blit(text, text.get_rect(center=rect.center))
 
         
