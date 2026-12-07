@@ -29,6 +29,7 @@ class GroundTransfer:
         self.origin = origin
         self.destination = destination
         self.current_vertex = origin
+        self.completed_edges: list[ElevatedConnection] = []
         self.route: Route | None = None
         self.next_edge_index = 0
         self.current_segment: MovementSegment | None = None
@@ -74,6 +75,7 @@ class GroundTransfer:
     def finish_segment(self) -> None:
         if self.current_segment is None:
             raise ValueError('No active ground segment')
+        self.completed_edges.append(self.current_segment.edge)
         self.current_vertex = self.current_segment.destination
         self.next_edge_index += 1
         self.current_segment = None

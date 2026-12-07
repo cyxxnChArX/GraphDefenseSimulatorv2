@@ -1,5 +1,8 @@
 from Modelos.common.validation import finite_number, integer
 from Modelos.enums.game_state import GameState
+from Modelos.enums.enemy_type import EnemyType
+from Modelos.movement.convoy import Convoy
+from Modelos.units.enemy_unit import EnemyUnit
 from Modelos.graph.bridge import Bridge
 from Modelos.resources.budget import Budget
 from Modelos.scenario.configuration import Configuration
@@ -16,6 +19,9 @@ class ScenarioConfigurationService:
             (('config', '', 'beta'), 'Beta - height range factor', config.beta, 'float', 0),
             (('budget', '', 'balance'), 'Initial budget', scenario.budget.balance, 'int', 0),
         ]
+        for enemy_type in EnemyType:
+            count = sum(unit.enemy_type is enemy_type for unit in scenario.convoy.units.values())
+            fields.append((("convoy", "", enemy_type.value), f"Number of {enemy_type.value}s", count, "int", 0))
         for edge in scenario.elevated_graph.get_edges():
             if isinstance(edge, Bridge):
                 fields.extend([
@@ -54,6 +60,15 @@ class ScenarioConfigurationService:
             validated['config', '', 'beta'],
         )
         budget = Budget(validated['budget', '', 'balance'])
+        units = []
+        for enemy_type in EnemyType:
+            count = validated["convoy", "", enemy_type.value]
+            for index in range(1, count + 1):
+                units.append(EnemyUnit(f"{enemy_type.value}-{index:03d}", enemy_type))
+        if not units:
+            raise ValueError("The convoy must contain at least one enemy")
+        convoy = Convoy(scenario.entry, units)
+        scenario.convoy = convoy
         scenario.configuration = config
         scenario.budget = budget
         for bridge in scenario.elevated_graph.get_edges():

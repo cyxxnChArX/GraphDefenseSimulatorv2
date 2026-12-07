@@ -29,6 +29,10 @@ class InspectionView:
             'Stop: ' + plan.stop_reason,
             'Initial Dijkstra: ' + ' -> '.join(v.id for v in route.get_vertices()),
             f'Initial travel time: {route.total_cost:.2f} s', '',
+            'DT: walking time from base along the MST.',
+            'C: newly watched corridor length; RV: surveillance radius.',
+            'S = C / (1 + DT / D0). D0 balances coverage and access.',
+            'Alpha: danger penalty; Beta: height range factor.', '',
             'TREE DISTANCES AND CANDIDATES',
         ]
         for position in scenario.elevated_graph.get_vertices():
@@ -56,12 +60,20 @@ class InspectionView:
                 lines.append(f'Height: {position.height:g} m | RV: {position.surveillance_radius:g} m')
             tower = scenario.get_tower(position.id)
             if tower is not None:
+                lines.append('Watched corridors: ' + (', '.join(sorted(scenario.defense_plan.corridors_by_tower.get(tower.id, set()))) or 'none'))
                 lines.append(f'Occupied {tower.occupant_count()}/3 | Reserved {tower.reservation_count()} | Free {tower.get_available_capacity()}')
                 for soldier in tower.occupants.values():
                     radius = self.combat.effective_range(scenario, soldier, tower)
                     lines.append(f'{soldier.id} {soldier.soldier_type.value}: range {radius:.2f} m')
                 for id, operation in tower.reservations.items():
                     lines.append(f'Reserved: {id} ({operation})')
+            else:
+                lines.append('No active tower here. Stationed soldiers cannot attack.')
+            lines.append('Connected roads and bridges:')
+            for edge in position.get_adjacencies():
+                walk = edge.walking_time if edge.walking_time is not None else '-'
+                moto = edge.motorcycle_time if edge.motorcycle_time is not None else '-'
+                lines.append(f'  {edge.id} -> {edge.get_neighbor(position).id}: walk {walk}s / moto {moto}s | {"open" if edge.enabled else "closed"}')
             for soldier in scenario.get_soldiers_at(position.id):
                 lines.append(f'{soldier.id}: {soldier.soldier_type.value} | {soldier.state.value}')
         else:
@@ -96,18 +108,28 @@ class InspectionView:
             if flight.current_segment:
                 segment = flight.current_segment
                 lines.append(f'  {segment.origin.id} -> {segment.destination.id} | {segment.get_remaining_time(now):.2f} s left')
+        lines.extend(['', 'GROUND TRANSFERS (active and completed)'])
+        for transfer in scenario.transfers.values():
+            lines.append(f'{transfer.id}: {transfer.medium.value} | {transfer.state.value} | destination {transfer.destination.id}')
+            lines.append('  Soldiers: ' + ', '.join(s.id for s in transfer.soldiers))
+            vertices = [transfer.origin]
+            for edge in transfer.completed_edges:
+                vertices.append(edge.get_neighbor(vertices[-1]))
+            lines.append('  Travelled: ' + ' -> '.join(v.id for v in vertices))
+            lines.append('  Completed edges: ' + (', '.join(e.id for e in transfer.completed_edges) or 'none'))
+            if transfer.route:
+                lines.append('  Planned: ' + ' -> '.join(v.id for v in transfer.route.get_vertices()))
+                lines.append('  Edges: ' + ', '.join(e.id for e in transfer.route.edges))
+                lines.append('  Remaining edges: ' + (', '.join(e.id for e in transfer.route.edges[transfer.next_edge_index:]) or 'none'))
+                lines.append(f'  Planned cost: {transfer.route.total_cost:.2f} s')
+            if transfer.current_segment:
+                segment = transfer.current_segment
+                lines.append(f'  Crossing {segment.edge.id}: {segment.origin.id} -> {segment.destination.id} | {segment.get_remaining_time(now):.2f} s left')
+            elif transfer.is_stopped():
+                lines.append(f'  Waiting at {transfer.current_vertex.id}: no valid route')
         lines.extend(['', 'CONVOY UNITS'])
         for enemy in scenario.convoy.units.values():
             lines.append(f'{enemy.id}: {enemy.current_resistance}/{enemy.get_max_resistance()} HP | reward {enemy.get_reward()}' + (' (paid)' if enemy.reward_claimed else ''))
-        lines.extend(['', 'GROUND TRANSFERS'])
-        for transfer in scenario.get_active_transfers():
-            lines.append(f'{transfer.id}: {transfer.medium.value} | {transfer.state.value} | {transfer.destination.id}')
-            lines.append('  Soldiers: ' + ', '.join(s.id for s in transfer.soldiers))
-            if transfer.route:
-                lines.append('  Route: ' + ' -> '.join(v.id for v in transfer.route.get_vertices()))
-                lines.append(f'  Planned route cost: {transfer.route.total_cost:.2f} s')
-            if transfer.current_segment:
-                lines.append(f'  Current segment: {transfer.current_segment.get_remaining_time(now):.2f} s left')
         lines.extend(['', 'SOLDIER STATS (cost / damage / range / attacks per s)'])
         for soldier_type, stats in SOLDIER_STATS.items():
             lines.append(f'{soldier_type.value}: ' + ' / '.join(str(value) for value in stats))

@@ -84,12 +84,13 @@ class GroundTransportService:
                     soldier.change_state(SoldierState.STOPPED)
                 return
             transfer.assign_route(route)
-            scenario.register_message(f'Transfer {transfer.id} recalculated its route')
+            scenario.register_message(f'Transfer {transfer.id} recalculated: ' + ' -> '.join(v.id for v in route.get_vertices()) + ' | edges ' + ', '.join(e.id for e in route.edges))
         edge = transfer.get_next_edge()
         now = scenario.clock.current_time
         segment = MovementSegment(transfer.current_vertex, edge.get_neighbor(transfer.current_vertex),
                                   edge, now, now + edge.get_time(transfer.medium))
         transfer.start_segment(segment)
+        scenario.register_message(f'Transfer {transfer.id} entered {edge.id}: {segment.origin.id} -> {segment.destination.id}')
         for soldier in transfer.soldiers:
             soldier.change_position(None)
             soldier.change_state(SoldierState.IN_TRANSIT)
@@ -103,6 +104,7 @@ class GroundTransportService:
             return
         edge = transfer.current_segment.edge
         transfer.finish_segment()
+        scenario.register_message(f'Transfer {transfer.id} completed {edge.id} at {transfer.current_vertex.id}')
         for soldier in transfer.soldiers:
             soldier.change_position(transfer.current_vertex)
         if isinstance(edge, Bridge) and transfer.medium is GroundMedium.MOTORCYCLE:

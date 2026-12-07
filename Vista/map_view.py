@@ -1,4 +1,7 @@
 import pygame
+from math import hypot
+
+from Vista.map_geometry import MapGeometry
 
 from Modelos.enums.ground_medium import GroundMedium
 from Modelos.enums.soldier_type import SoldierType
@@ -13,6 +16,11 @@ class MapView:
         self.show_ranges = True
         self.show_mst = True
         self.show_routes = True
+        self.show_labels = True
+        self.geometry = MapGeometry()
+        self.offsets = {}
+        self.labels = []
+        self.full_ranges = []
         self.range_colors = {
             SoldierType.INFANTRY: (110, 235, 160),
             SoldierType.SNIPER: (130, 165, 255),
@@ -28,6 +36,8 @@ class MapView:
         self.scale = min((self.area.width - 110) / max(max(xs) - min(xs), 1),
                          (self.area.height - 110) / max(max(ys) - min(ys), 1))
 
+        self.offsets = self.geometry.offsets(scenario.elevated_graph.get_edges(), self.to_screen)
+
     def point_to_screen(self, x, y):
         return (round(self.area.centerx + (x - self.center_x) * self.scale),
                 round(self.area.centery - (y - self.center_y) * self.scale))
@@ -36,12 +46,54 @@ class MapView:
         return self.point_to_screen(vertex.x, vertex.y)
 
     def label(self, screen, text, point, color=(230, 240, 245)):
-        screen.blit(self.label_font.render(text, True, color, (23, 40, 49)), point)
+        rendered = self.label_font.render(text, True, color, (23, 40, 49))
+        area = self.area.inflate(-8, -8)
+        if rendered.get_width() > area.width:
+            return
+        rect = rendered.get_rect(topleft=point).clamp(area)
+        # Labels for vertices and weights should not overlap when space is available.
+        if point[1] < self.area.bottom - 42:
+            for dy in (0, -16, 16, -32, 32, -48, 48, -64, 64):
+                candidate = rendered.get_rect(topleft=(point[0], point[1] + dy)).clamp(area)
+                if candidate.bottom < self.area.bottom - 39 and not any(candidate.colliderect(old) for old in self.labels):
+                    rect = candidate
+                    break
+            else:
+                return
+            self.labels.append(rect)
+        screen.blit(rendered, rect)
+
+    def edge_point(self, edge, progress):
+        return self.geometry.point(self.to_screen(edge.vertex_a), self.to_screen(edge.vertex_b),
+                                   progress, self.offsets.get(edge, 0))
+
+    def draw_edge(self, screen, edge, color, width=2, dashed=False):
+        if not self.offsets.get(edge):
+            points = [self.edge_point(edge, 0), self.edge_point(edge, 1)]
+        else:
+            points = [self.edge_point(edge, i / 24) for i in range(25)]
+        if dashed:
+            if len(points) == 2:
+                self.dashed_line(screen, color, points[0], points[1], width)
+            else:
+                for i in range(0, len(points) - 1, 2):
+                    pygame.draw.line(screen, color, points[i], points[i + 1], width)
+        else:
+            pygame.draw.lines(screen, color, False, points, width)
 
     def draw_edges(self, screen, edges, color, width=2):
         for edge in edges:
-            pygame.draw.line(screen, color, self.to_screen(edge.vertex_a),
-                             self.to_screen(edge.vertex_b), width)
+            self.draw_edge(screen, edge, color, width)
+
+    def draw_weights(self, screen, scenario):
+        for edge in scenario.elevated_graph.get_edges():
+            x, y = self.edge_point(edge, .5)
+            walk = f'{edge.walking_time:g}' if edge.walking_time is not None else '-'
+            moto = f'{edge.motorcycle_time:g}' if edge.motorcycle_time is not None else '-'
+            self.label(screen, f'{edge.id} {walk}/{moto}s', (x + 3, y - 17), (240, 211, 150))
+        for edge in scenario.maze_graph.get_edges():
+            x, y = self.edge_point(edge, .5)
+            self.label(screen, f'{edge.id} {edge.get_travel_time():g}s', (x + 3, y - 17), (150, 210, 240))
 
     def dashed_line(self, screen, color, start, end, width=3):
         dx, dy = end[0] - start[0], end[1] - start[1]
@@ -55,20 +107,27 @@ class MapView:
                              (start[0] + dx * b, start[1] + dy * b), width)
 
     def draw(self, screen, scenario, combat=None, selected_id=None, origin=None, destination=None):
+        self.labels = []
+        self.full_ranges = []
         previous = screen.get_clip()
         screen.set_clip(self.area.clip(previous))
         pygame.draw.rect(screen, (23, 40, 49), self.area)
         plan = scenario.defense_plan
         self.draw_edges(screen, scenario.maze_graph.get_edges(), (55, 120, 145))
         if self.show_coverage:
-            for corridor_id in plan.get_covered_corridors():
+            covered = plan.get_covered_corridors()
+            if selected_id in scenario.towers:
+                covered = plan.corridors_by_tower.get(selected_id, set())
+            for corridor_id in sorted(covered):
                 self.draw_edges(screen, [scenario.maze_graph.get_edge(corridor_id)], (95, 175, 195), 8)
             for tower in scenario.towers.values():
-                self.draw_radius(screen, tower.position, tower.position.surveillance_radius, (95, 175, 195))
+                if selected_id in scenario.towers and tower.id != selected_id:
+                    continue
+                self.draw_radius(screen, tower.position, tower.position.surveillance_radius, (95, 175, 195), f"{tower.id} RV")
         if self.show_ranges and combat is not None:
             for tower, soldier in combat.active_defenders(scenario):
                 if selected_id is None or selected_id == tower.id:
-                    self.draw_radius(screen, tower.position, combat.effective_range(scenario, soldier, tower), self.range_colors[soldier.soldier_type])
+                    self.draw_radius(screen, tower.position, combat.effective_range(scenario, soldier, tower), self.range_colors[soldier.soldier_type], f"{tower.id} {soldier.soldier_type.value}")
         convoy = scenario.convoy
         if self.show_routes and convoy.route is not None and not convoy.is_eliminated():
             self.draw_edges(screen, convoy.route.edges, (255, 165, 90), 4)
@@ -80,6 +139,9 @@ class MapView:
         self.draw_bridges(screen, scenario)
         if self.show_routes:
             for transfer in scenario.get_active_transfers():
+                if transfer.current_segment is not None:
+                    edge = transfer.current_segment.edge
+                    self.draw_edge(screen, edge, (180, 145, 255), 3 if edge.enabled else 1, not edge.enabled)
                 if transfer.route:
                     self.draw_edges(screen, [edge for edge in transfer.route.edges[transfer.next_edge_index:] if edge.enabled], (180, 145, 255), 3)
         for vertex in scenario.maze_graph.get_vertices():
@@ -110,21 +172,31 @@ class MapView:
             if vertex.id == destination:
                 pygame.draw.circle(screen, (250, 190, 90), (x, y), 23, 2)
             self.label(screen, name, (x + 8, y + 8))
+        if self.show_labels:
+            self.draw_weights(screen, scenario)
         self.draw_transfers(screen, scenario)
         self.draw_flights(screen, scenario)
         self.draw_convoy(screen, scenario)
-        self.label(screen, 'Green: initial MST | Blue: maze/RV | Orange: convoy route | Purple: ground route', (self.area.x + 10, self.area.bottom - 37))
-        self.label(screen, 'Combat rings: green infantry / blue sniper / pink artillery | Cyan: flights', (self.area.x + 10, self.area.bottom - 19))
+        if self.full_ranges:
+            names = list(dict.fromkeys(self.full_ranges))
+            self.label(screen, f'Full-map ranges: {len(names)} | See Details for exact values', (self.area.x + 10, self.area.y + 28), (170, 240, 195))
+        self.label(screen, 'Green: MST | Blue: maze/RV | Orange: convoy | Purple: ground | Cyan: flights', (self.area.x + 10, self.area.bottom - 37))
+        self.label(screen, 'Road labels: walk/moto seconds | Maze: real seconds | Rings: green/blue/pink by unit', (self.area.x + 10, self.area.bottom - 19))
         screen.set_clip(previous)
 
-    def draw_radius(self, screen, position, radius, color):
-        # Draw the visible portion of a circle, even for large configured radii.
-        # Circles much larger than the map cannot intersect its edges here.
-        if not 0 < radius <= 2 * (self.area.width + self.area.height) / self.scale:
+    def draw_radius(self, screen, position, radius, color, name='Range'):
+        if radius <= 0:
             return
-        pixels = round(radius * self.scale)
-        if pixels > 0:
-            pygame.draw.circle(screen, color, self.to_screen(position), pixels, 1)
+        center = self.to_screen(position)
+        pixels = radius * self.scale
+        corners = (self.area.topleft, self.area.topright, self.area.bottomleft, self.area.bottomright)
+        farthest = max(hypot(x - center[0], y - center[1]) for x, y in corners)
+        if pixels >= farthest:
+            # A huge circle covers the entire viewport; its boundary is off-screen.
+            pygame.draw.rect(screen, color, self.area.inflate(-6, -6), 1)
+            self.full_ranges.append(f'{name} ({radius:g}m)')
+        elif pixels >= 1:
+            pygame.draw.circle(screen, color, center, round(pixels), 1)
 
     def draw_convoy(self, screen, scenario):
         if scenario.convoy.is_eliminated():
@@ -137,7 +209,14 @@ class MapView:
         now = scenario.clock.current_time
         hovered = []
         for transfer in scenario.get_active_transfers():
-            x, y = self.point_to_screen(*transfer.get_position(now))
+            segment = transfer.current_segment
+            if segment is not None:
+                progress = segment.get_progress(now)
+                if segment.origin is segment.edge.vertex_b:
+                    progress = 1 - progress
+                x, y = self.edge_point(segment.edge, progress)
+            else:
+                x, y = self.point_to_screen(*transfer.get_position(now))
             if transfer.is_stopped():
                 pygame.draw.rect(screen, (240, 100, 100), (x - 7, y - 7, 14, 14), 2)
             elif transfer.medium is GroundMedium.MOTORCYCLE:
@@ -145,7 +224,7 @@ class MapView:
             else:
                 pygame.draw.circle(screen, (180, 145, 255), (x, y), 6)
             if pygame.Rect(x - 12, y - 12, 24, 24).collidepoint(pygame.mouse.get_pos()):
-                hovered.append(f'{transfer.id}: {transfer.medium.value} x{transfer.get_soldier_count()} | {transfer.state.value}')
+                hovered.append(f'{transfer.id}: {transfer.medium.value} x{transfer.get_soldier_count()} | {segment.edge.id if segment else transfer.state.value}')
         for index, text in enumerate(hovered):
             self.label(screen, text, (self.area.x + 10, self.area.y + 8 + index * 20))
 
@@ -189,7 +268,7 @@ class MapView:
             start, end = self.to_screen(edge.vertex_a), self.to_screen(edge.vertex_b)
             if not isinstance(edge, Bridge):
                 if not edge.enabled:
-                    self.dashed_line(screen, (125, 125, 125), start, end)
+                    self.draw_edge(screen, edge, (125, 125, 125), 3, True)
                 continue
             color = (95, 225, 145) if edge.current_resistance == edge.max_resistance else (235, 180, 75)
             status = ''
@@ -204,10 +283,10 @@ class MapView:
                         else:
                             color = (100, 165, 255)
                             status = f' repair {remaining:.1f}s'
-                self.dashed_line(screen, color, start, end, 4)
+                self.draw_edge(screen, edge, color, 4, True)
             else:
                 # Keep the MST visible while indicating resistance at the midpoint.
-                pygame.draw.line(screen, color, start, end, 2)
-            x, y = self.point_to_screen(*edge.get_midpoint())
+                self.draw_edge(screen, edge, color, 2)
+            x, y = self.edge_point(edge, .5)
             pygame.draw.circle(screen, color, (x, y), 5)
             self.label(screen, f'{edge.id}: {edge.current_resistance}/{edge.max_resistance}{status}', (x + 5, y + 5), color)

@@ -60,6 +60,8 @@ class GameWindow:
         self.map_view = MapView((20, 143, 802, 568))
         self.panel = pygame.Rect(834, 143, 426, 608)
         self.screen_state = 'menu'
+        self.paused = False
+        self.confirm_exit = False
         self.tab = 'Plan'
         self.selected_position = None
         self.status_message = 'Select a JSON scenario.'
@@ -78,13 +80,7 @@ class GameWindow:
         try:
             while running:
                 delta = clock.tick(60) / 1000
-                if self.screen_state == 'game' and self.scenario.state is GameState.RUNNING:
-                    self.engine.advance(self.scenario, delta)
-                    if self.scenario.state is GameState.FINISHED:
-                        self.status_message = 'Result: ' + self.scenario.result.value
-                        if self.tab == 'Transport':
-                            self.tab = 'Details'
-                            self.inspection.offset = 0
+                self.advance_frame(delta)
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         running = False
@@ -99,6 +95,16 @@ class GameWindow:
         finally:
             pygame.quit()
 
+    def advance_frame(self, delta):
+        if self.screen_state != 'game' or self.scenario.state is not GameState.RUNNING or self.paused:
+            return
+        self.engine.advance(self.scenario, delta)
+        if self.scenario.state is GameState.FINISHED:
+            self.status_message = 'Result: ' + self.scenario.result.value
+            if self.tab == 'Transport':
+                self.tab = 'Details'
+                self.inspection.offset = 0
+
     def handle(self, event):
         if self.screen_state == 'config':
             action = self.configuration_view.handle(event)
@@ -107,6 +113,16 @@ class GameWindow:
             elif action == 'cancel':
                 self.screen_state = 'game' if self.scenario is not None else 'menu'
                 self.status_message = 'Configuration cancelled.'
+            return
+        if self.confirm_exit and self.screen_state == 'game':
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.handle_button('cancel_exit')
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                for action in ('menu', 'cancel_exit'):
+                    rect = self.buttons.get(action)
+                    if rect is not None and rect.collidepoint(event.pos):
+                        self.handle_button(action)
+                        break
             return
         if event.type == pygame.MOUSEWHEEL:
             if self.screen_state == 'menu':
@@ -122,13 +138,15 @@ class GameWindow:
             elif self.screen_state == 'game':
                 if event.key == pygame.K_SPACE and self.scenario.state is GameState.PLANNED:
                     self.start_game()
+                elif event.key in (pygame.K_p, pygame.K_SPACE) and self.scenario.state is GameState.RUNNING:
+                    self.toggle_pause()
                 elif event.key == pygame.K_i:
                     self.recruit_soldier(SoldierType.INFANTRY)
                 elif event.key == pygame.K_c:
                     self.map_view.show_coverage = not self.map_view.show_coverage
                 elif event.key == pygame.K_r:
                     self.map_view.show_ranges = not self.map_view.show_ranges
-                elif event.key == pygame.K_ESCAPE and self.scenario.state is not GameState.RUNNING:
+                elif event.key == pygame.K_ESCAPE:
                     self.open_menu()
             return
         if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
@@ -167,6 +185,13 @@ class GameWindow:
             self.load_selected_scenario()
         elif action == 'menu':
             self.open_menu()
+        elif action == 'pause':
+            self.toggle_pause()
+        elif action == 'cancel_exit':
+            self.confirm_exit = False
+            self.status_message = 'Exit cancelled. Resume when ready.'
+        elif action == 'labels':
+            self.map_view.show_labels = not self.map_view.show_labels
         elif action == 'edit':
             self.screen_state = 'config'
             self.status_message = 'Edit settings and generate a new plan.'
@@ -187,12 +212,24 @@ class GameWindow:
             self.map_view.show_routes = not self.map_view.show_routes
 
     def open_menu(self):
-        if self.scenario is not None and self.scenario.state is GameState.RUNNING:
+        if self.scenario is not None and self.scenario.state is GameState.RUNNING and not self.confirm_exit:
+            self.confirm_exit = True
+            self.paused = True
+            self.status_message = 'Abandon this simulation? No victory or defeat will be recorded.'
             return
+        if self.scenario is not None and self.scenario.state is GameState.RUNNING:
+            self.scenario.event_agenda.clear()
+        self.paused = False
+        self.confirm_exit = False
         self.scenario = None
         self.screen_state = 'menu'
         self.scenario_files = self.picker.list_files()
         self.status_message = 'Select a JSON scenario.'
+
+    def toggle_pause(self):
+        if self.scenario.state is GameState.RUNNING and not self.confirm_exit:
+            self.paused = not self.paused
+            self.status_message = 'Paused: inspect or order transports. Resume to advance time.' if self.paused else 'Simulation resumed.'
 
     def load_selected_scenario(self):
         if self.selected_path is None:
@@ -209,6 +246,8 @@ class GameWindow:
         self.configuration_service.apply(raw, self.configuration_view.values)
         self.scenario_service.prepare(raw)
         self.scenario = raw
+        self.paused = False
+        self.confirm_exit = False
         self.map_view.fit(raw)
         self.transport = TransportPanel(self.ui, raw)
         self.selected_position = raw.base.id
@@ -218,6 +257,8 @@ class GameWindow:
         self.status_message = 'Plan ready. Inspect results, edit setup, or press Space to start.'
 
     def start_game(self):
+        self.paused = False
+        self.confirm_exit = False
         self.engine.start(self.scenario)
         self.tab = 'Transport'
         self.status_message = 'Game started. Buy soldiers, select origin and destination, then authorize transport.'
@@ -257,7 +298,7 @@ class GameWindow:
         available = scenario.budget.get_available_balance()
         reserved = scenario.budget.get_reserved_balance()
         self.ui.text(self.screen, scenario.name, (20, 12), font=self.ui.heading)
-        self.ui.text(self.screen, f'Time {scenario.clock.current_time:.1f}/300 s | Budget {available} | Reserved {reserved} | Enemies {scenario.convoy.alive_count()}/{len(scenario.convoy.units)} | {scenario.state.value}', (20, 47))
+        self.ui.text(self.screen, f'Time {scenario.clock.current_time:.1f}/300 s | Budget {available} | Reserved {reserved} | Enemies {scenario.convoy.alive_count()}/{len(scenario.convoy.units)} | {"PAUSED" if self.paused and running else scenario.state.value}', (20, 47))
         self.ui.text(self.screen, f'Available soldiers: {len(scenario.get_available_soldiers())}/{len(scenario.soldiers)} | Tower reservations: {sum(t.reservation_count() for t in scenario.towers.values())}', (20, 71), font=self.ui.small)
         if planned:
             self.button('start', 'Start (Space)', (20, 99, 140, 32))
@@ -266,6 +307,12 @@ class GameWindow:
         elif running:
             for i, soldier_type in enumerate(SoldierType):
                 self.button('buy:' + soldier_type.value, f'Buy {soldier_type.value} ({SOLDIER_STATS[soldier_type][0]})', (20 + i * 177, 99, 170, 32))
+            if self.confirm_exit:
+                self.button('cancel_exit', 'Keep playing', (552, 99, 126, 32))
+                self.button('menu', 'Confirm exit', (686, 99, 132, 32))
+            else:
+                self.button('pause', 'Resume (P)' if self.paused else 'Pause (P)', (552, 99, 126, 32), self.paused)
+                self.button('menu', 'Exit to menu', (686, 99, 132, 32))
         else:
             self.button('menu', 'New scenario', (20, 99, 140, 32))
             self.ui.text(self.screen, 'Result: ' + scenario.result.value, (180, 105), (255, 205, 145))
@@ -278,6 +325,7 @@ class GameWindow:
         self.button('ranges', 'Combat ranges (R)', (205, 718, 178, 31), self.map_view.show_ranges)
         self.button('mst', 'Initial MST', (390, 718, 150, 31), self.map_view.show_mst)
         self.button('routes', 'Active routes', (547, 718, 150, 31), self.map_view.show_routes)
+        self.button('labels', 'Edge IDs / weights', (704, 718, 118, 31), self.map_view.show_labels)
         pygame.draw.rect(self.screen, (23, 40, 49), self.panel)
         if self.tab == 'Transport' and running:
             self.transport.draw(self.screen, scenario, self.panel)
