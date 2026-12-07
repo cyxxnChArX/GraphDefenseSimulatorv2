@@ -1,56 +1,116 @@
 # Graph Defense Simulator
 
-A two-dimensional graph-based defense simulator for the Data Structures course. The elevated network and the enemy maze are independent graphs with shared spatial coordinates. Prim, DFS and Dijkstra are implemented in Python without graph-algorithm libraries.
+**La derrota del dictador General P. Tardo** — Segundo proyecto de Estructuras de Datos.
 
-## Installation and execution
+Simulador de defensa en dos dimensiones desarrollado en Python y Pygame. El jugador administra soldados, transportes y torres para impedir que un convoy enemigo llegue a la salida del laberinto. La planificación y la navegación utilizan algoritmos de grafos implementados en el proyecto.
 
-Use Python 3.10 or newer (Python 3.13 and Pygame 2.6.1 are supported by the project). From the repository root:
+## Requisitos
+
+- Python 3.13 recomendado (la aplicación utiliza sintaxis de Python 3.10 o posterior).
+- Pygame 2.6.1, especificado en `requirements.txt`.
+- Git, si se desea clonar el repositorio.
+- Entorno de escritorio con pantalla, teclado y mouse. Tkinter es opcional y se utiliza para abrir el selector de archivos JSON externos.
+
+## Instalación en Windows
+
+1. Instalar Python desde [python.org](https://www.python.org/downloads/). Durante la instalación, habilitar **Add Python to PATH**.
+2. Clonar el repositorio o descargarlo como ZIP desde GitHub y descomprimirlo. Si se utiliza Git, ejecutar:
+
+   ```powershell
+   git clone https://github.com/cyxxnChArX/GraphDefenseSimulatorv2.git
+   cd GraphDefenseSimulatorv2
+   ```
+
+   Si se descargó un ZIP, abrir la carpeta descomprimida que contiene `main.py` y `requirements.txt` en VS Code o en una terminal.
+3. Comprobar la instalación de Python e instalar las dependencias:
+
+   ```powershell
+   python --version
+   python -m pip install -r requirements.txt
+   ```
+4. Iniciar la aplicación desde la raíz del proyecto:
+
+   ```powershell
+   python main.py
+   ```
+
+Si `python` no se reconoce, probar con `py` en los comandos anteriores o verificar que Python esté instalado y disponible en PATH.
+
+### Entorno virtual (opcional)
+
+Para aislar las dependencias del proyecto, ejecutar estos comandos desde su raíz en PowerShell. No es necesario activar el entorno:
 
 ```powershell
-python -m pip install -r requirements.txt
-python main.py
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
-The optional external JSON file dialog uses Tkinter (normally included with Python on Windows). Scenarios in `scenarios/` can also be selected directly from the menu. On Linux, install the distribution's Tkinter package if the file dialog is unavailable.
+En macOS o Linux, el procedimiento equivalente es:
 
-Run the algorithms and tests without opening the game:
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+## Inicio rápido
+
+1. Seleccionar un escenario en el menú y pulsar **Configure selected (Enter)**. También se puede cargar un JSON externo con **Browse JSON file**.
+2. Revisar o modificar los parámetros de configuración. **Restore JSON values** recupera los valores originales del archivo.
+3. Pulsar **Generate plan** e inspeccionar la planificación defensiva en **Plan**.
+4. Pulsar **Start (Space)** para iniciar la simulación. Comprar soldados con los botones superiores.
+5. En **Transport**, seleccionar el origen, destino, medio de transporte y soldados. Si el medio es aéreo, seleccionar también el helicóptero. Pulsar **Authorize transport**.
+6. Consultar **Details**, **Dijkstra** e **History** para observar el estado de las entidades, las decisiones de ruta y los acontecimientos.
+
+| Control | Acción |
+| --- | --- |
+| Espacio / Start | Iniciar la partida; después, pausar o reanudar. |
+| P / Pause / Resume | Pausar o reanudar el reloj lógico. |
+| I | Comprar un soldado de infantería. |
+| C / Coverage / RV | Mostrar u ocultar la vigilancia de las torres. |
+| R / Combat ranges | Mostrar u ocultar los alcances de combate. |
+| Initial MST | Mostrar u ocultar el árbol mínimo inicial. |
+| Active routes | Mostrar u ocultar las rutas activas. |
+| Edge IDs / weights | Mostrar u ocultar identificadores y tiempos de las aristas. |
+| Rueda del mouse | Desplazarse por los paneles que contienen más información. |
+| Exit to menu / Escape | Solicitar la salida de la partida y regresar al menú tras confirmar. |
+
+La partida termina al eliminar todas las máquinas enemigas, al llegar una máquina viva a la salida (derrota) o al alcanzar 300 segundos sin una llegada enemiga (victoria por resistencia). Abandonar una partida no asigna una victoria ni una derrota.
+
+## Escenarios incluidos
+
+Los archivos de escenario están en `scenarios/`.
+
+| Archivo | Descripción |
+| --- | --- |
+| `training.json` | Escenario inicial para aprender las mecánicas. |
+| `extended.json` | Red ampliada con más rutas y recursos. |
+| `strategic.json` | Mapa de mayor complejidad con distintas posiciones defensivas y especialidades útiles. |
+| `bridge_test.json` | Destrucción de puentes, pérdida de conectividad y reconstrucción. |
+| `endurance.json` | Desvío del convoy y victoria por resistencia. |
+| `backtrack.json` | Navegación reactiva y prevención del retroceso inmediato. |
+
+## Verificación opcional
+
+Los algoritmos pueden inspeccionarse sin abrir la interfaz gráfica:
 
 ```powershell
 python main.py scenarios/training.json
+```
+
+Para ejecutar las pruebas automatizadas del repositorio:
+
+```powershell
 python -m unittest discover -s tests -v
 ```
 
-## Play
+Las pruebas gráficas requieren Pygame; si no está instalado, se omiten. Las pruebas no son necesarias para iniciar una partida.
 
-1. Select a JSON file and press **Configure selected**, or use **Browse JSON file**.
-2. Edit the configuration if needed. K limits towers, D0 balances coverage and access, alpha penalizes dangerous corridors, beta increases range with height. Set the number of each enemy type (at least one in total). Restore JSON values returns to the file defaults. Edits apply only to this session.
-3. Select **Generate plan**. Inspect Prim, tower scores, coverage and initial Dijkstra under **Plan**. Edit setup is available before the simulation starts.
-4. Press **Start** or Space. Buy soldiers, open **Transport**, select an origin, destination, medium and passengers. For air, select the helicopter. Authorize the operation.
-5. Use **Details** for individual positions, tower capacity, reserves, bridges, helicopters, transfers and enemy HP. **Dijkstra** shows the latest actual route decision; **History** records events and traversed edge IDs.
-6. Use **Pause (P)** or Space to freeze logical time; inspection, purchases and transport orders remain available. Resume to advance time. **Exit to menu** asks for confirmation and abandons the session without assigning a game result. Escape requests exit; Escape again cancels confirmation.
-7. Toggle **Coverage/RV (C)**, **Combat ranges (R)**, **Initial MST**, **Active routes** and **Edge IDs / weights**. Road labels show walking/motorcycle seconds; maze labels show physical travel seconds. Overlapping elevated roads are visually curved, and ground markers follow the displayed curves; geometry used by the algorithms does not change. A border and full-map range notice indicate a range whose circle boundary is outside the map. Select a tower in Details to inspect its own coverage and attack ranges.
+## Solución de problemas
 
-Win by destroying every machine or surviving 300 logical seconds; lose if a living machine reaches the exit. An abandoned game is not a win or loss.
+- **ModuleNotFoundError: No module named 'pygame'**: ejecutar `python -m pip install -r requirements.txt` con el mismo intérprete utilizado para iniciar el juego.
+- **No se encuentra main.py o requirements.txt**: verificar que la terminal esté ubicada en la raíz del proyecto.
+- **No se puede abrir el selector de archivos**: comprobar que Tkinter esté instalado. En Linux puede requerir el paquete de Tkinter de la distribución. Como alternativa, copiar el JSON a `scenarios/` y volver al menú principal.
 
-## Included scenarios
-
-| JSON | Purpose |
-| --- | --- |
-| `training.json` | Original small tutorial (4 machines). |
-| `extended.json` | Original larger network (12 machines). |
-| `strategic.json` | Larger mixed-defense map, close infantry positions, multiple routes, two bridges, two helicopters and 38 enemies. |
-| `bridge_test.json` | No detour around B1. Two motorcycle crossings destroy the bridge; a previously authorized walking transfer can wait at P1 until two workers repair it. |
-| `endurance.json` | With defaults, deploy an infantry soldier to P1 by motorcycle before 40s to force a long detour and survive 300s; without defense, the convoy reaches the exit at 100s. |
-| `backtrack.json` | With defaults, deploy infantry to P1 by motorcycle after 30s and before 46s. At 50s, inspect Dijkstra: the convoy avoids immediately returning to A and chooses B2-F-S. |
-
-Bridge test recipe: start with default settings, pause immediately, buy six infantry soldiers. Authorize two separate single-passenger motorcycle transfers B -> P2 and one walking transfer B -> P2. Leave at least two available soldiers in the base. Resume. Both motorcycles complete B1 around 9s; the walking transfer stops at P1 around 10s, then resumes when reconstruction ends around 39s. Use Details and History to inspect the edge IDs. For rejection, try a new transfer from the base to P3 during the closure.
-
-## Architecture
-
-- `Modelos/`: graph structures, domain entities, states and event agenda.
-- `Business/`: graph algorithms, planning, combat, transport, resources and logical simulation.
-- `Persistencia/`: scenario JSON loading and validation.
-- `Vista/`: Pygame views, controls and visual-only map geometry.
-- `tests/`: automated regression tests. Pygame-specific smoke tests are skipped when Pygame is not installed.
-
-The scenario JSON files describe both networks and initial resources. The `configuration` object defines K, D0, alpha and beta; `convoy` defines quantities of tanks, trucks and robots. The full schema and design decisions are described in the separate technical manual.
+El manual técnico y el manual de usuario desarrollan por separado la arquitectura, las estructuras de datos, los algoritmos, el esquema JSON y las reglas detalladas del sistema.
