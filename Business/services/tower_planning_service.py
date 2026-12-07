@@ -43,17 +43,23 @@ class TowerPlanningService:
         corridors_by_tower = {}
         scores = {}
         config = scenario.configuration
+        rounds = []
 
         while candidates and len(selected) < config.max_towers:
             best = None
             best_key = None
             best_score = 0.0
+            evaluations = []
 
             for position in candidates:
                 uncovered = coverage[position.id] - covered
                 length = sum(corridors[id].length for id in sorted(uncovered))
                 distance = distances[position.id]
                 score = length / (1 + distance / config.reference_time)
+                evaluations.append({
+                    'id': position.id, 'new_corridors': sorted(uncovered),
+                    'new_length': length, 'distance': distance, 'score': score,
+                })
                 if score <= 0:
                     continue
                 key = (-score, distance, position.id)
@@ -62,6 +68,8 @@ class TowerPlanningService:
                     best_key = key
                     best_score = score
 
+            rounds.append({'evaluations': evaluations,
+                           'selected': best.id if best is not None else None})
             if best is None:
                 break
 
@@ -71,4 +79,10 @@ class TowerPlanningService:
             corridors_by_tower[best.id] = coverage[best.id].copy()
             scores[best.id] = best_score
 
-        return DefensePlan(mst, distances, selected, corridors_by_tower, scores)
+        if len(selected) == config.max_towers:
+            reason = 'Maximum tower count reached'
+        elif not candidates:
+            reason = 'No accessible candidates remain'
+        else:
+            reason = 'No candidate adds new coverage'
+        return DefensePlan(mst, distances, selected, corridors_by_tower, scores, rounds, reason)

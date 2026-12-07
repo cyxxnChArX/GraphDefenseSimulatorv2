@@ -11,6 +11,8 @@ class ConvoyService:
     def __init__(self, dijkstra: Dijkstra, combat: CombatService):
         self.dijkstra = dijkstra
         self.combat = combat
+        self.last_decision = None
+        self.last_scenario = None
 
     def potential_damage(self, scenario: Scenario, corridor: Corridor) -> float:
         points = [corridor.vertex_a.get_coordinates(), corridor.get_midpoint(),
@@ -20,28 +22,52 @@ class ConvoyService:
             total += self.combat.damage_rate(scenario, point)
         return total / 3 * corridor.get_travel_time()
 
+    def calculate_weight_details(self, scenario: Scenario):
+        rows = {}
+        for corridor in scenario.maze_graph.get_edges():
+            time = corridor.get_travel_time()
+            danger = self.potential_damage(scenario, corridor)
+            rows[corridor.id] = (time, danger, time + scenario.configuration.alpha * danger)
+        return rows
+
     def calculate_weights(self, scenario: Scenario) -> dict[str, float]:
-        weights = {}
-        for corridor in scenario.maze_graph.edges.values():
-            damage = self.potential_damage(scenario, corridor)
-            weights[corridor.id] = corridor.get_travel_time() + scenario.configuration.alpha * damage
-        return weights
+        return {id: row[2] for id, row in self.calculate_weight_details(scenario).items()}
 
     def calculate_route(self, scenario: Scenario) -> Route | None:
         convoy = scenario.convoy
-        weights = self.calculate_weights(scenario)
+        # Record the exact weights used in this decision, not the current frame.
+        rows = self.calculate_weight_details(scenario)
+
         def weight(edge):
-            return weights.get(edge.id)
+            return rows[edge.id][2]
 
         route = self.dijkstra.execute(scenario.maze_graph, convoy.current_vertex,
                                       scenario.exit, weight)
-        if route is None or route.is_empty() or convoy.previous_vertex is None:
-            return route
-        if route.edges[0].get_neighbor(convoy.current_vertex) is convoy.previous_vertex:
-            alternative = self.dijkstra.execute(scenario.maze_graph, convoy.current_vertex,
-                                                scenario.exit, weight, convoy.previous_vertex)
-            if alternative is not None:
-                return alternative
+        original_route = route
+        reason = 'Minimum dynamic cost'
+        if route is None:
+            reason = 'No route to the exit'
+        elif not route.is_empty() and convoy.previous_vertex is not None:
+            if route.edges[0].get_neighbor(convoy.current_vertex) is convoy.previous_vertex:
+                alternative = self.dijkstra.execute(scenario.maze_graph, convoy.current_vertex,
+                                                    scenario.exit, weight, convoy.previous_vertex)
+                if alternative is not None:
+                    route = alternative
+                    reason = 'Immediate backtrack avoided: alternative route exists'
+                else:
+                    reason = 'Backtrack allowed: no alternative route'
+
+        self.last_scenario = scenario
+        self.last_decision = {
+            'time': scenario.clock.current_time,
+            'origin': convoy.current_vertex.id,
+            'previous': convoy.previous_vertex.id if convoy.previous_vertex else None,
+            'alpha': scenario.configuration.alpha,
+            'weights': rows,
+            'original': original_route,
+            'selected': route,
+            'reason': reason,
+        }
         return route
 
     def start_next_segment(self, scenario: Scenario) -> None:
@@ -58,7 +84,8 @@ class ConvoyService:
                                   edge, now, now + edge.get_travel_time())
         convoy.start_segment(segment)
         scenario.event_agenda.schedule(segment.end_time, EventType.CONVOY_SEGMENT_END)
-        scenario.register_message('Convoy route: ' + ' -> '.join(v.id for v in route.get_vertices()))
+        scenario.register_message('Convoy route: ' + ' -> '.join(v.id for v in route.get_vertices())
+                                  + f' | cost {route.total_cost:.2f} | ' + self.last_decision['reason'])
 
     def finish_segment(self, scenario: Scenario) -> None:
         convoy = scenario.convoy

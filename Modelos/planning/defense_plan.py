@@ -14,12 +14,16 @@ class DefensePlan:
         selected_positions: list[ElevatedPosition],
         corridors_by_tower: dict[str, set[str]],
         selection_scores: dict[str, float],
+        selection_rounds=None,
+        stop_reason: str = "",
     ):
         self.mst_edges = mst_edges.copy()
         self.distances_from_base = distances_from_base.copy()
         self.selected_positions = selected_positions.copy()
         self.corridors_by_tower = {id: ids.copy() for id, ids in corridors_by_tower.items()}
         self.selection_scores = selection_scores.copy()
+        self.selection_rounds = selection_rounds if selection_rounds is not None else []
+        self.stop_reason = stop_reason
 
     def get_mst_total_weight(self) -> float:
         return sum(edge.walking_time for edge in self.mst_edges)

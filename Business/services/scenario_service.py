@@ -26,6 +26,14 @@ class ScenarioService:
         self.prepare(scenario)
         return scenario
 
+    def load_unplanned(self, source: str) -> Scenario:
+        # Validate connectivity before presenting editable settings.
+        scenario = self.repository.load(source)
+        if self.dijkstra.execute(scenario.maze_graph, scenario.entry,
+                                 scenario.exit, self.corridor_cost) is None:
+            raise ValueError('No route exists between the maze entry and exit')
+        return scenario
+
     def prepare(self, scenario: Scenario) -> None:
         if scenario.state is not GameState.LOADED or scenario.towers:
             raise ValueError('Only an unplanned scenario can be prepared')

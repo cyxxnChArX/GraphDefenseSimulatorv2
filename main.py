@@ -10,8 +10,13 @@ from Persistencia.json_scenario_repository import JsonScenarioRepository
 
 def main():
     parser = argparse.ArgumentParser(description='Inspect the initial defense plan')
-    parser.add_argument('scenario', help='Path to a scenario JSON file')
+    parser.add_argument('scenario', nargs='?', help='Optional JSON path for CLI plan inspection')
     args = parser.parse_args()
+
+    if args.scenario is None:
+        from Vista.game_window import GameWindow
+        GameWindow().run()
+        return
 
     planner = TowerPlanningService(Prim(), DepthFirstSearch())
     service = ScenarioService(JsonScenarioRepository(), Dijkstra(), planner)
