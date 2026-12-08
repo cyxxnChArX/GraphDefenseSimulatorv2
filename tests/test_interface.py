@@ -15,7 +15,7 @@ class Phase6UIControlTests(unittest.TestCase):
     """Exercise the actual handlers without requiring a display or a pygame installation."""
 
     def setUp(self):
-        from test_phase6 import Phase6Tests
+        from test_scenario_integration import Phase6Tests
         self.core = Phase6Tests()
         self.core.setUp()
         self.modules = ('Vista.game_window', 'Vista.configuration_view', 'Vista.inspection_view',
